@@ -22,8 +22,20 @@ const paymentStatuses = {
   PAGO: { label: 'Pago', tone: 'green' },
 };
 
+const stockStatuses = {
+  NORMAL: { label: 'Normal', tone: 'green' },
+  ESTOQUE_BAIXO: { label: 'Estoque baixo', tone: 'amber' },
+  SEM_ESTOQUE: { label: 'Sem estoque', tone: 'red' },
+};
+
+const statusMaps = {
+  pedido: orderStatuses,
+  pagamento: paymentStatuses,
+  estoque: stockStatuses,
+};
+
 const StatusBadge = ({ status, type = 'pedido' }) => {
-  const { label, tone } = (type === 'pagamento' ? paymentStatuses : orderStatuses)[status]
+  const { label, tone } = (statusMaps[type] || orderStatuses)[status]
     || { label: status ? String(status).replaceAll('_', ' ') : 'Sem status', tone: 'neutral' };
 
   return (

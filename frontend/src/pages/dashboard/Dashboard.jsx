@@ -18,6 +18,8 @@ import PaymentStatusChart from './components/PaymentStatusChart';
 import TopCustomersChart from './components/TopCustomersChart';
 import FilamentConsumptionChart from './components/FilamentConsumptionChart';
 import OperationalHighlights from './components/OperationalHighlights';
+import StockAlertBanner from './components/StockAlertBanner';
+import { useFilamentAlerts } from '../../context/useFilamentAlerts';
 import { formatCurrency } from '../../utils/numeroLocalizado';
 
 const Dashboard = () => {
@@ -26,6 +28,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const { alerts: contextAlerts, bannerDismissed, dismissBanner, refreshAlerts } = useFilamentAlerts();
 
   useEffect(() => {
     let active = true;
@@ -63,7 +66,10 @@ const Dashboard = () => {
   const handleRefresh = () => {
     setLoading(true);
     setRefreshTrigger((prev) => prev + 1);
+    refreshAlerts();
   };
+
+  const stockAlerts = dashboardData?.alertas_estoque || contextAlerts;
 
   const metrics = dashboardData?.metricas || {
     faturamento_recebido: 0,
@@ -105,6 +111,12 @@ const Dashboard = () => {
         </div>
       ) : (
         <>
+          <StockAlertBanner
+            alerts={stockAlerts}
+            dismissed={bannerDismissed}
+            onDismiss={dismissBanner}
+          />
+
           {/* Grid de 5 Cards Principais */}
           <div className="responsive-grid">
             <MetricCard

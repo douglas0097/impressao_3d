@@ -126,3 +126,45 @@ test('getDashboardMetrics calcula corretamente faturamento recebido, pendente e 
   assert.equal(resultData.top_clientes[0].nome, 'Cliente A');
   assert.equal(resultData.top_clientes[0].total_gasto, 300);
 });
+
+test('getDashboardMetrics gera alertas_estoque conforme estoque_minimo_g de cada filamento', async (t) => {
+  const fakeFilamentos = [
+    { _id: 'f1', nome: 'PLA Preto', tipo_polimero: 'PLA', estoque_gramas: 150, estoque_minimo_g: 200 },
+    { _id: 'f2', nome: 'PETG Branco', tipo_polimero: 'PETG', estoque_gramas: 0, estoque_minimo_g: 150 },
+    { _id: 'f3', nome: 'ABS Azul', tipo_polimero: 'ABS', estoque_gramas: 250, estoque_minimo_g: 200 },
+    { _id: 'f4', nome: 'TPU Legado', tipo_polimero: 'TPU', estoque_gramas: 100 },
+  ];
+
+  t.mock.method(Pedido, 'find', () => ({
+    populate() { return this; },
+    lean() { return Promise.resolve([]); }
+  }));
+
+  t.mock.method(Filamento, 'find', () => ({
+    lean() { return Promise.resolve(fakeFilamentos); }
+  }));
+
+  let resultData = null;
+  const req = { query: { periodo: '6m' } };
+  const res = {
+    json(data) { resultData = data; return this; },
+    status() { return this; }
+  };
+
+  await getDashboardMetrics(req, res);
+
+  assert.equal(resultData.alertas_estoque.total, 2);
+  assert.equal(resultData.alertas_estoque.sem_estoque, 1);
+  assert.equal(resultData.alertas_estoque.estoque_baixo, 1);
+  assert.deepEqual(
+    resultData.alertas_estoque.filamentos.map(f => ({ id: f.id, situacao: f.situacao_estoque })),
+    [
+      { id: 'f2', situacao: 'SEM_ESTOQUE' },
+      { id: 'f1', situacao: 'ESTOQUE_BAIXO' },
+    ]
+  );
+
+  const f4 = resultData.consumo_filamentos.find(f => f.id === 'f4');
+  assert.equal(f4.situacao_estoque, 'NORMAL');
+  assert.equal(f4.estoque_baixo, false);
+});

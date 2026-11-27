@@ -10,19 +10,26 @@ export default function FilamentForm({ initial = {}, onSubmit, saving = false })
     nome: initial.nome ?? '', marca: initial.marca ?? '', cor: initial.cor ?? '',
     tipo_polimero: initial.tipo_polimero ?? 'PLA', peso_total_g: initial.peso_total_g ?? 1000,
     estoque_gramas: initial.estoque_gramas ?? initial.peso_total_g ?? 1000,
+    estoque_minimo_g: initial.estoque_minimo_g ?? '',
     preco_kg: pricePerKg(initial) ?? '', temperatura_bico: initial.temperatura_bico ?? '',
     temperatura_mesa: initial.temperatura_mesa ?? '',
   }));
-  const field = (name, label, options = {}) => <div className="form-group" key={name}>
+  const [validationError, setValidationError] = useState('');
+  const field = (name, label, options = {}, hint = '') => <div className="form-group" key={name}>
     <label htmlFor={`filament-${name}`} className="form-label">{label}</label>
-    <Input id={`filament-${name}`} {...options} value={form[name]} onChange={e => setForm({ ...form, [name]: e.target.value })} />
+    <Input id={`filament-${name}`} {...options} value={form[name]} onChange={e => { setValidationError(''); setForm({ ...form, [name]: e.target.value }); }} />
+    {hint && <p className="mt-1 text-[11px] text-text-secondary">{hint}</p>}
   </div>;
   function submit(e) {
     e.preventDefault();
     const payload = { ...form, nome: form.nome.trim(), marca: form.marca.trim(), cor: form.cor.trim() };
     if (!payload.nome) return;
-    for (const name of ['peso_total_g', 'estoque_gramas', 'preco_kg', 'temperatura_bico', 'temperatura_mesa']) {
-      payload[name] = form[name] === '' ? null : Number(form[name]);
+    for (const name of ['peso_total_g', 'estoque_gramas', 'estoque_minimo_g', 'preco_kg', 'temperatura_bico', 'temperatura_mesa']) {
+      payload[name] = form[name] === '' || form[name] === null ? null : Number(form[name]);
+    }
+    if (payload.estoque_minimo_g !== null && (!Number.isFinite(payload.estoque_minimo_g) || payload.estoque_minimo_g < 0)) {
+      setValidationError('O estoque mínimo não pode ser negativo.');
+      return;
     }
     payload.preco_pago = Math.round(payload.preco_kg * payload.peso_total_g / 1000 * 100) / 100;
     onSubmit(payload);
@@ -41,10 +48,17 @@ export default function FilamentForm({ initial = {}, onSubmit, saving = false })
         {field('cor', 'Cor')}
         {field('peso_total_g', 'Peso original (g) *', { type: 'number', min: '0.01', step: 'any', required: true })}
         {field('estoque_gramas', 'Estoque atual (g) *', { type: 'number', min: 0, max: form.peso_total_g, step: 'any', required: true })}
+        {field(
+          'estoque_minimo_g',
+          'Estoque mínimo (g)',
+          { type: 'number', min: 0, step: 'any', placeholder: 'Opcional (ex: 200)' },
+          'Opcional. Alerta quando o estoque atingir ou ficar abaixo deste limite.'
+        )}
         {field('preco_kg', 'Preço por kg (R$) *', { type: 'number', min: 0, step: 'any', required: true })}
         {field('temperatura_bico', 'Temperatura do bico (°C)', { type: 'number', min: 0, step: 'any' })}
         {field('temperatura_mesa', 'Temperatura da mesa (°C)', { type: 'number', min: 0, step: 'any' })}
       </div>
+      {validationError && <p role="alert" className="mt-2 text-xs font-medium text-danger">{validationError}</p>}
       <Button type="submit" loading={saving} fullWidth className="mt-4">{saving ? 'Salvando...' : 'Salvar bobina'}</Button>
     </fieldset>
   </form>;

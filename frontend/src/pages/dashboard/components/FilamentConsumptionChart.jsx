@@ -12,6 +12,7 @@ import {
 import CustomChartTooltip from './CustomChartTooltip';
 import { GiWireCoil } from 'react-icons/gi';
 import { FiAlertTriangle } from 'react-icons/fi';
+import { getStockStatusMeta } from '../../filaments/filamentValues';
 
 const FilamentConsumptionChart = ({ data = [] }) => {
   const hasData = data && data.length > 0;
@@ -26,10 +27,10 @@ const FilamentConsumptionChart = ({ data = [] }) => {
     tipo: f.tipo_polimero,
     consumo_gramas: f.consumo_gramas || 0,
     estoque_gramas: f.estoque_gramas || 0,
-    estoque_baixo: f.estoque_baixo
+    estoque_baixo: getStockStatusMeta(f).needsRestock
   }));
 
-  const lowStockFilaments = data.filter(f => f.estoque_baixo || f.estoque_gramas <= 200);
+  const lowStockFilaments = data.filter(f => getStockStatusMeta(f).needsRestock);
 
   return (
     <div className="glass-card flex flex-col justify-between">
@@ -120,18 +121,29 @@ const FilamentConsumptionChart = ({ data = [] }) => {
             </h3>
             <div className="grid gap-2 sm:grid-cols-2">
               {data.slice(0, 4).map((f) => {
-                const totalCap = 1000;
-                const pct = Math.min(100, Math.round(((f.estoque_gramas || 0) / totalCap) * 100));
-                const isCritical = f.estoque_gramas <= 200;
+                const stockMeta = getStockStatusMeta(f);
+                const totalCap = f.peso_total_g > 0 ? f.peso_total_g : 1000;
+                const pct = Math.min(100, Math.round((stockMeta.currentStock / totalCap) * 100));
+                const cardStyle = stockMeta.outOfStock
+                  ? 'border-red-500/40 bg-red-500/5'
+                  : stockMeta.lowStock
+                    ? 'border-amber-500/40 bg-amber-500/5'
+                    : 'border-border/60 bg-surface/50';
+                const valueStyle = stockMeta.outOfStock
+                  ? 'text-red-600 dark:text-red-400'
+                  : stockMeta.lowStock
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-text-primary';
+                const barStyle = stockMeta.outOfStock
+                  ? 'bg-red-500'
+                  : stockMeta.lowStock
+                    ? 'bg-amber-500'
+                    : 'bg-cyan-500';
 
                 return (
                   <div
                     key={f.id}
-                    className={`rounded-lg border p-2 text-xs transition-colors ${
-                      isCritical
-                        ? 'border-amber-500/40 bg-amber-500/5'
-                        : 'border-border/60 bg-surface/50'
-                    }`}
+                    className={`rounded-lg border p-2 text-xs transition-colors ${cardStyle}`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-1.5">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -140,15 +152,18 @@ const FilamentConsumptionChart = ({ data = [] }) => {
                           {f.tipo_polimero}
                         </span>
                       </div>
-                      <span className={`font-semibold tabular-nums shrink-0 ${isCritical ? 'text-amber-600 dark:text-amber-400' : 'text-text-primary'}`}>
-                        {f.estoque_gramas}g
+                      <span className={`font-semibold tabular-nums shrink-0 ${valueStyle}`}>
+                        {stockMeta.currentStock}g
+                        {stockMeta.minStock != null && (
+                          <span className="ml-1 font-normal text-[10px] text-text-secondary">
+                            / mín {stockMeta.minStock}g
+                          </span>
+                        )}
                       </span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          isCritical ? 'bg-amber-500' : 'bg-cyan-500'
-                        }`}
+                        className={`h-full rounded-full transition-all duration-500 ${barStyle}`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>

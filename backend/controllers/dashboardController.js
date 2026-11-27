@@ -1,6 +1,7 @@
 import Pedido from '../models/Pedido.js';
 import Filamento from '../models/Filamento.js';
 import Cliente from '../models/Cliente.js';
+import { avaliarEstoqueFilamento } from '../utils/estoqueFilamento.js';
 
 const round = (val) => Math.round((Number(val) || 0) * 100) / 100;
 const pad = (n) => String(n).padStart(2, '0');
@@ -243,17 +244,33 @@ export const getDashboardMetrics = async (req, res) => {
     const filamentosEstoque = allFilaments.map(f => {
       const fid = String(f._id);
       const consumed = filamentConsumption.get(fid)?.consumo_gramas || 0;
-      const estoque = Number(f.estoque_gramas ?? f.peso_total_g ?? 0);
+      const avaliacao = avaliarEstoqueFilamento(f);
       return {
         id: fid,
         nome: f.nome,
         tipo_polimero: f.tipo_polimero,
         cor: f.cor,
-        estoque_gramas: estoque,
+        peso_total_g: f.peso_total_g ?? null,
+        estoque_gramas: avaliacao.estoque_atual_g,
+        estoque_minimo_g: avaliacao.estoque_minimo_g,
         consumo_gramas: consumed,
-        estoque_baixo: estoque <= 200
+        situacao_estoque: avaliacao.situacao_estoque,
+        sem_estoque: avaliacao.sem_estoque,
+        estoque_baixo: avaliacao.estoque_baixo,
+        precisa_reposicao: avaliacao.precisa_reposicao
       };
     }).sort((a, b) => b.consumo_gramas - a.consumo_gramas);
+
+    const filamentosAlerta = filamentosEstoque
+      .filter(f => f.precisa_reposicao)
+      .sort((a, b) => Number(b.sem_estoque) - Number(a.sem_estoque) || a.estoque_gramas - b.estoque_gramas);
+
+    const alertas_estoque = {
+      total: filamentosAlerta.length,
+      sem_estoque: filamentosAlerta.filter(f => f.sem_estoque).length,
+      estoque_baixo: filamentosAlerta.filter(f => !f.sem_estoque && f.estoque_baixo).length,
+      filamentos: filamentosAlerta
+    };
 
     // Top 5 clientes
     const top_clientes = Array.from(clientMap.values())
@@ -300,7 +317,8 @@ export const getDashboardMetrics = async (req, res) => {
       distribuicao_status: Object.values(statusCounts),
       situacao_pagamentos: Object.values(pagamentosCounts),
       top_clientes,
-      consumo_filamentos: filamentosEstoque
+      consumo_filamentos: filamentosEstoque,
+      alertas_estoque
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

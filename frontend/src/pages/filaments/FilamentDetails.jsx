@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { DetailsPage, DetailsCard, DetailSection, DetailGrid, DetailValue, DetailsFooter, DeleteDetailsDialog } from '../../components/details/Details';
+import StatusBadge from '../../components/StatusBadge';
 import api from '../../services/api';
 import FilamentForm from './FilamentForm';
-import { pricePerKg, costPerGram } from './filamentValues';
+import { pricePerKg, costPerGram, getStockStatusMeta } from './filamentValues';
 const money = (value, digits = 2) => value == null ? 'Não informado' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: digits }).format(value);
 
 export default function FilamentDetails() {
@@ -64,6 +65,7 @@ export default function FilamentDetails() {
 
   const stock = filament?.estoque_gramas ?? filament?.peso_total_g ?? 0;
   const originalWeight = filament?.peso_total_g ?? 0;
+  const stockMeta = getStockStatusMeta(filament || {});
   const grams = value => `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(value)} g`;
   return <DetailsPage
     title="Detalhes do filamento"
@@ -95,6 +97,14 @@ export default function FilamentDetails() {
           <DetailGrid>
             <DetailValue label="Peso original" value={grams(originalWeight)} />
             <DetailValue label="Estoque atual" value={grams(stock)} />
+            <DetailValue
+              label="Estoque mínimo"
+              value={stockMeta.minStock != null ? grams(stockMeta.minStock) : 'Não configurado'}
+            />
+            <DetailValue
+              label="Situação do estoque"
+              value={<StatusBadge type="estoque" status={stockMeta.code} />}
+            />
             <DetailValue label="Preço por kg" value={money(pricePerKg(filament))} />
             <DetailValue label="Custo por grama" value={money(costPerGram(filament), 5)} />
           </DetailGrid>
