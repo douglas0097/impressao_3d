@@ -1,4 +1,4 @@
-import { FiEye, FiAlertTriangle } from 'react-icons/fi';
+import { FiEye, FiEdit2, FiTrash2, FiAlertTriangle } from 'react-icons/fi';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import FilamentForm from './FilamentForm';
 import {
@@ -17,6 +17,7 @@ import DataTable from '../../components/DataTable';
 import { TbCylinderPlus } from 'react-icons/tb';
 import api, { STOCK_CHANGED_EVENT } from '../../services/api';
 import Modal from '../../components/Modal';
+import { DeleteDetailsDialog } from '../../components/details/Details';
 
 const VALID_SITUATIONS = new Set(['TODOS', 'REPOSICAO', STOCK_STATUS.ESTOQUE_BAIXO, STOCK_STATUS.SEM_ESTOQUE, STOCK_STATUS.NORMAL]);
 
@@ -29,6 +30,8 @@ const Filaments = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingFilament, setEditingFilament] = useState(null);
+  const [deletingFilament, setDeletingFilament] = useState(null);
   const [filtroCampo, setFiltroCampo] = useState('nome');
   const [filtroValor, setFiltroValor] = useState('');
 
@@ -71,14 +74,31 @@ const Filaments = () => {
     setSaving(true);
     setSaveError('');
     try {
-      await api.post('/filamentos', payload);
+      if (editingFilament) {
+        await api.put(`/filamentos/${editingFilament._id || editingFilament.id}`, payload);
+      } else {
+        await api.post('/filamentos', payload);
+      }
       setIsModalOpen(false);
+      setEditingFilament(null);
       await fetchFilamentos();
     } catch (err) {
-      setSaveError(err.response?.data?.message || 'Não foi possível adicionar a bobina.');
+      setSaveError(err.response?.data?.message || 'Não foi possível salvar a bobina.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleDelete = async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      await api.delete(`/filamentos/${deletingFilament._id || deletingFilament.id}`);
+      setDeletingFilament(null);
+      await fetchFilamentos();
+    } catch (err) {
+      setSaveError(err.response?.data?.message || 'Falha ao excluir a bobina.');
+    } finally { setSaving(false); }
   };
 
   const formatCurrency = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -110,7 +130,7 @@ const Filaments = () => {
         subtitle="Controle suas bobinas e os materiais disponíveis para impressão."
         buttonLabel="Adicionar Bobina"
         buttonIcon={<TbCylinderPlus size={20} />}
-        onButtonClick={() => { setSaveError(''); setIsModalOpen(true); }}
+        onButtonClick={() => { setSaveError(''); setEditingFilament(null); setIsModalOpen(true); }}
       />
 
       {!loading && !error && resumoReposicao.total > 0 && (
@@ -161,7 +181,6 @@ const Filaments = () => {
         description="Suas bobinas, materiais e estoque em um só lugar."
         columns={[
           { key: 'nome', label: 'Nome da Cor', className: 'font-semibold whitespace-nowrap' },
-          { key: 'tipo_polimero', label: 'Material', render: f => <span className="rounded-lg bg-surface-hover px-2.5 py-1 font-medium">{f.tipo_polimero}</span> },
           { key: 'peso_total_g', label: 'Peso Original', className: 'whitespace-nowrap', render: f => formatGrams(f.peso_total_g) },
           {
             key: 'estoque_gramas',
@@ -195,7 +214,13 @@ const Filaments = () => {
           { key: 'temperatura_mesa', label: 'Temp. Mesa (°C)', render: f => f.temperatura_mesa ? `${f.temperatura_mesa}°C` : '-' },
           { key: 'preco_kg', label: 'Preço/kg', className: 'whitespace-nowrap', render: f => pricePerKg(f) == null ? 'Não informado' : formatCurrency(pricePerKg(f)) },
           { key: 'custo_por_grama', label: 'Custo/g', className: 'font-semibold text-success whitespace-nowrap', render: f => costPerGram(f) == null ? 'Não informado' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4 }).format(costPerGram(f)) },
-          { key: 'acoes', label: 'Ações', render: f => <Button variant="outline" size="icon-sm" title="Ver detalhes" onClick={() => navigate(`/filamentos/${f._id || f.id}`)} aria-label={`Detalhes de ${f.nome}`}><FiEye size={17} aria-hidden="true" /></Button> },
+          { key: 'acoes', label: 'Ações', className: 'w-1 whitespace-nowrap', render: f => (
+            <div className="flex items-center gap-1.5">
+              <Button type="button" variant="outline" size="icon-sm" disabled={saving} title="Ver detalhes" onClick={() => navigate(`/filamentos/${f._id || f.id}`)} aria-label={`Detalhes de ${f.nome}`}><FiEye size={17} aria-hidden="true" /></Button>
+              <Button type="button" variant="outline" size="icon-sm" disabled={saving} title="Editar bobina" onClick={() => { setSaveError(''); setEditingFilament(f); setIsModalOpen(true); }} aria-label={`Editar ${f.nome}`}><FiEdit2 size={16} aria-hidden="true" /></Button>
+              <Button type="button" variant="danger-ghost" size="icon-sm" disabled={saving} title="Excluir bobina" onClick={() => { setSaveError(''); setDeletingFilament(f); }} aria-label={`Excluir ${f.nome}`}><FiTrash2 size={16} aria-hidden="true" /></Button>
+            </div>
+          ) },
         ]}
         rows={filamentosFiltrados}
         getRowKey={f => f._id}
@@ -232,10 +257,20 @@ const Filaments = () => {
         emptyDescription={filamentos.length === 0 ? 'Adicione sua primeira bobina no botão Adicionar Bobina.' : 'Tente outro termo ou altere os filtros aplicados.'}
       />
 
-      <Modal isOpen={isModalOpen} onClose={() => { if (!saving) setIsModalOpen(false); }} title="Nova Bobina">
+      <Modal isOpen={isModalOpen} onClose={() => { if (!saving) setIsModalOpen(false); }} title={editingFilament ? "Editar Bobina" : "Nova Bobina"}>
         {saveError && <p role="alert" className="mb-4 text-danger">{saveError}</p>}
-        {isModalOpen && <FilamentForm onSubmit={handleSubmit} saving={saving} />}
+        {isModalOpen && <FilamentForm initial={editingFilament || {}} onSubmit={handleSubmit} saving={saving} />}
       </Modal>
+      <DeleteDetailsDialog
+        isOpen={Boolean(deletingFilament)}
+        title="Excluir bobina"
+        busy={saving}
+        error={saveError}
+        onCancel={() => { setDeletingFilament(null); setSaveError(''); }}
+        onConfirm={handleDelete}
+      >
+        Deseja excluir a bobina <strong>{deletingFilament?.nome}</strong>?
+      </DeleteDetailsDialog>
     </div>
   );
 };
