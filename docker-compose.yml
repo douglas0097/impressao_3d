@@ -1,10 +1,10 @@
 services:
-  app:
+  backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    image: impressao-3d:latest
-    container_name: impressao-3d
+    image: impressao-3d-backend:latest
+    container_name: impressao-3d-backend
     ports:
       - "5000:5000"
     env_file:
@@ -13,4 +13,16 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: impressao-3d-frontend:latest
+    container_name: impressao-3d-frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
     restart: unless-stopped
